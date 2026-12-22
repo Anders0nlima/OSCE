@@ -1,11 +1,17 @@
 import type { RequestCodeResponse, TokenResponse, User, UserRole } from "../types/auth";
 import type {
+  ChecklistBlockInput,
   ExamCreatePayload,
   ExamDetail,
+  ExamReadiness,
   ExamShift,
   ExamStaffPayload,
   ExamSummary,
   ExamUpdatePayload,
+  Station,
+  StationAttachment,
+  StationCreatePayload,
+  StationUpdatePayload,
   UserCreatePayload,
   UserImportResult,
   UserListResponse,
@@ -245,4 +251,74 @@ export const examsApi = {
 
   removeStudent: (examId: number, userId: number) =>
     apiFetch<ExamDetail>(`/exams/${examId}/students/${userId}`, { method: "DELETE" }),
+
+  getReadiness: (examId: number) => apiFetch<ExamReadiness>(`/exams/${examId}/readiness`),
+
+  openExam: (examId: number) =>
+    apiFetch<ExamDetail>(`/exams/${examId}/open`, { method: "POST" }),
+
+  backToDraft: (examId: number) =>
+    apiFetch<ExamDetail>(`/exams/${examId}/back-to-draft`, { method: "POST" }),
+};
+
+export const stationsApi = {
+  listByExam: (examId: number) => apiFetch<Station[]>(`/exams/${examId}/stations`),
+
+  create: (examId: number, payload: StationCreatePayload) =>
+    apiFetch<Station>(`/exams/${examId}/stations`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  update: (stationId: number, payload: StationUpdatePayload) =>
+    apiFetch<Station>(`/stations/${stationId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  remove: (stationId: number) =>
+    apiFetch<void>(`/stations/${stationId}`, { method: "DELETE" }),
+
+  saveChecklist: (stationId: number, blocks: ChecklistBlockInput[]) =>
+    apiFetch<Station>(`/stations/${stationId}/checklist`, {
+      method: "PUT",
+      body: JSON.stringify({ blocks }),
+    }),
+
+  uploadAttachment: (stationId: number, file: File, label?: string) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (label && label.trim()) {
+      formData.append("label", label.trim());
+    }
+    return apiFetch<StationAttachment>(`/stations/${stationId}/attachments`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  deleteAttachment: (stationId: number, attachmentId: number) =>
+    apiFetch<void>(`/stations/${stationId}/attachments/${attachmentId}`, {
+      method: "DELETE",
+    }),
+
+  openAttachment: async (stationId: number, attachmentId: number, filename: string) => {
+    const res = await rawFetchWithAuth(
+      `/stations/${stationId}/attachments/${attachmentId}/file`,
+      { method: "GET" },
+      true
+    );
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const win = window.open(url, "_blank", "noopener,noreferrer");
+    if (!win) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
 };

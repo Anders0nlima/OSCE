@@ -155,6 +155,10 @@ export function ProfessorDashboardPage() {
                         {exam.exam_date || "Data a definir"}
                       </span>
                       <span className="inline-flex items-center gap-1">
+                        <ClipboardList className="h-3.5 w-3.5 text-slate-400" />
+                        {exam.stations_count} estação(ões)
+                      </span>
+                      <span className="inline-flex items-center gap-1">
                         <Stethoscope className="h-3.5 w-3.5 text-slate-400" />
                         {exam.staff_count} docente(s)
                       </span>

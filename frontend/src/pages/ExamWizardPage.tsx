@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
-  ClipboardCheck,
   GraduationCap,
+  LockOpen,
+  RotateCcw,
   Save,
   Search,
   Trash2,
@@ -13,11 +15,13 @@ import {
 } from "lucide-react";
 import { ApiError, examsApi, usersApi } from "../api/client";
 import { AppLayout } from "../components/AppLayout";
+import { StationsStagePanel } from "../components/StationsStagePanel";
 import { UserImportPanel } from "../components/UserImportPanel";
 import type { User } from "../types/auth";
 import type {
   ExamCreatePayload,
   ExamDetail,
+  ExamReadiness,
   ExamShift,
   GradingRule,
   StaffRole,
@@ -68,6 +72,9 @@ export function ExamWizardPage() {
   const [stuCandidates, setStuCandidates] = useState<User[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([]);
   const [enrolledFilter, setEnrolledFilter] = useState("");
+
+  const [readiness, setReadiness] = useState<ExamReadiness | null>(null);
+  const [openingExam, setOpeningExam] = useState(false);
 
   const skipNextAutoSave = useRef(true);
 
@@ -247,6 +254,49 @@ export function ExamWizardPage() {
     }
   };
 
+  const handleOpenExam = async () => {
+    if (!exam) return;
+    setError(null);
+    setOpeningExam(true);
+    try {
+      const check = await examsApi.getReadiness(exam.id);
+      if (!check.is_ready) {
+        setReadiness(check);
+        return;
+      }
+      setReadiness(null);
+      if (
+        !window.confirm(
+          "Confirma a abertura desta avaliação para aplicação em sala pelos avaliadores?"
+        )
+      ) {
+        return;
+      }
+      const opened = await examsApi.openExam(exam.id);
+      setExam(opened);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao abrir prova.");
+    } finally {
+      setOpeningExam(false);
+    }
+  };
+
+  const handleBackToDraft = async () => {
+    if (!exam) return;
+    setError(null);
+    try {
+      const updated = await examsApi.backToDraft(exam.id);
+      setExam(updated);
+      setReadiness(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao voltar para rascunho.");
+    }
+  };
+
+  const handleStationsCountChange = useCallback((count: number) => {
+    setExam((prev) => (prev ? { ...prev, stations_count: count } : prev));
+  }, []);
+
   const enrolledIds = new Set(exam?.enrolled_students.map((s) => s.user_id) || []);
   const filteredEnrolled = (exam?.enrolled_students || []).filter((st) => {
     const q = enrolledFilter.trim().toLowerCase();
@@ -266,7 +316,11 @@ export function ExamWizardPage() {
       label: "3. Turma Participante",
       badge: exam ? String(exam.students_count) : undefined,
     },
-    { id: "stations", label: "4. Estações (Fase 3)" },
+    {
+      id: "stations",
+      label: "4. Estações e Checklists",
+      badge: exam ? String(exam.stations_count) : undefined,
+    },
   ];
 
   return (
@@ -291,20 +345,48 @@ export function ExamWizardPage() {
             </div>
           </div>
 
-          {!isNew && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm ring-1 ring-slate-200">
-              {saveState === "saving" && "Salvando rascunho..."}
-              {saveState === "saved" && (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5 text-teal-600" />
-                  Rascunho salvo
-                </>
-              )}
-              {saveState === "error" && (
-                <span className="text-red-600">Erro ao salvar automaticamente</span>
-              )}
-              {saveState === "idle" && "Rascunho sincronizado"}
-            </span>
+          {!isNew && exam && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm ring-1 ring-slate-200">
+                {saveState === "saving" && "Salvando rascunho..."}
+                {saveState === "saved" && (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5 text-teal-600" />
+                    Rascunho salvo
+                  </>
+                )}
+                {saveState === "error" && (
+                  <span className="text-red-600">Erro ao salvar automaticamente</span>
+                )}
+                {saveState === "idle" && "Rascunho sincronizado"}
+              </span>
+
+              {exam.status === "DRAFT" ? (
+                <button
+                  type="button"
+                  disabled={openingExam}
+                  onClick={handleOpenExam}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  <LockOpen className="h-3.5 w-3.5" />
+                  {openingExam ? "Validando..." : "Abrir Prova"}
+                </button>
+              ) : exam.status === "OPEN" ? (
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+                    Prova Aberta
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleBackToDraft}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Voltar p/ Rascunho
+                  </button>
+                </div>
+              ) : null}
+            </div>
           )}
         </div>
 
@@ -345,6 +427,38 @@ export function ExamWizardPage() {
         {error && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
+          </div>
+        )}
+
+        {readiness && !readiness.is_ready && (
+          <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-2 font-semibold">
+                <AlertTriangle className="h-4 w-4 text-amber-700" />
+                Trava de Segurança: complete os itens abaixo antes de abrir a prova
+              </p>
+              <button
+                type="button"
+                onClick={() => setReadiness(null)}
+                className="text-xs font-medium text-amber-800 hover:underline"
+              >
+                Fechar
+              </button>
+            </div>
+            <ul className="space-y-1.5">
+              {readiness.issues.map((issue, idx) => (
+                <li key={idx} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>• {issue.message}</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab(issue.step)}
+                    className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100"
+                  >
+                    Ir para etapa
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
@@ -770,18 +884,13 @@ export function ExamWizardPage() {
               </div>
             )}
 
-            {activeTab === "stations" && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-                <ClipboardCheck className="mx-auto h-10 w-10 text-teal-700" />
-                <h2 className="mt-3 text-lg font-bold text-slate-900">
-                  Etapa 4 — Estações, Checklists e Trava de Abertura (Fase 3)
-                </h2>
-                <p className="mx-auto mt-1 max-w-lg text-sm text-slate-600">
-                  Na Fase 3 construiremos aqui o editor completo das estações (comandos, roteiro do
-                  paciente-ator, anexos médicos e construtor de checklists com penalidades, tetos e
-                  regras eliminatórias).
-                </p>
-              </div>
+            {activeTab === "stations" && exam && (
+              <StationsStagePanel
+                examId={exam.id}
+                examStatus={exam.status}
+                showWeightField={exam.grading_rule === "WEIGHTED_AVERAGE"}
+                onStationsCountChange={handleStationsCountChange}
+              />
             )}
           </>
         )}

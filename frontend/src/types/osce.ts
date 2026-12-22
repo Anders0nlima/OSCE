@@ -111,9 +111,125 @@ export interface ExamSummary {
   updated_at: string;
   staff_count: number;
   students_count: number;
+  stations_count: number;
 }
 
 export interface ExamDetail extends ExamSummary {
   staff_members: ExamStaffPublic[];
   enrolled_students: ExamStudentPublic[];
+}
+
+export type ChecklistItemType = "BINARY" | "GRADED";
+
+export interface ChecklistOption {
+  id: string;
+  label: string;
+  points: number;
+}
+
+export interface ChecklistItemInput {
+  prompt: string;
+  description?: string | null;
+  item_type: ChecklistItemType;
+  options: ChecklistOption[];
+  evaluated_by_actor: boolean;
+  eliminatory_option_id?: string | null;
+}
+
+export interface ChecklistBlockInput {
+  title: string;
+  max_score?: number | null;
+  items: ChecklistItemInput[];
+}
+
+export interface ChecklistItem extends ChecklistItemInput {
+  id: number;
+  block_id: number;
+  order_index: number;
+  is_annulled: boolean;
+}
+
+export interface ChecklistBlock {
+  id: number;
+  station_id: number;
+  order_index: number;
+  title: string;
+  max_score: number | null;
+  computed_max_score: number;
+  items: ChecklistItem[];
+}
+
+export interface StationAttachment {
+  id: number;
+  station_id: number;
+  label: string | null;
+  filename: string;
+  content_type: string;
+  file_size: number;
+  created_at: string;
+}
+
+export interface Station {
+  id: number;
+  exam_id: number;
+  station_number: number;
+  title: string;
+  major_area: string | null;
+  system_name: string | null;
+  competency: string | null;
+  scenario: string | null;
+  clinical_case: string | null;
+  use_door_command: boolean;
+  door_command: string | null;
+  use_desk_command: boolean;
+  desk_command: string | null;
+  use_examiner_notes: boolean;
+  examiner_notes: string | null;
+  use_actor_script: boolean;
+  actor_script: string | null;
+  use_materials: boolean;
+  materials_list: string | null;
+  weight: number;
+  max_score: number;
+  created_at: string;
+  updated_at: string;
+  attachments: StationAttachment[];
+  checklist_blocks: ChecklistBlock[];
+}
+
+export interface StationCreatePayload {
+  station_number?: number | null;
+  title: string;
+  major_area?: string | null;
+  system_name?: string | null;
+  competency?: string | null;
+  scenario?: string | null;
+  clinical_case?: string | null;
+  use_door_command?: boolean;
+  door_command?: string | null;
+  use_desk_command?: boolean;
+  desk_command?: string | null;
+  use_examiner_notes?: boolean;
+  examiner_notes?: string | null;
+  use_actor_script?: boolean;
+  actor_script?: string | null;
+  use_materials?: boolean;
+  materials_list?: string | null;
+  weight?: number;
+}
+
+export type StationUpdatePayload = Partial<StationCreatePayload>;
+
+export interface ReadinessIssue {
+  step: "basic" | "staff" | "students" | "stations";
+  message: string;
+}
+
+export interface ExamReadiness {
+  exam_id: number;
+  is_ready: boolean;
+  stations_count: number;
+  students_count: number;
+  staff_count: number;
+  issues: ReadinessIssue[];
 }
