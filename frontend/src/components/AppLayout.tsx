@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { LogOut, ShieldCheck, Stethoscope, GraduationCap } from "lucide-react";
+import { LogOut, ShieldCheck, Stethoscope, GraduationCap, Smartphone } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import type { UserRole } from "../types/auth";
 
@@ -29,7 +29,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
       ? [{ to: "/admin", label: "Administração", icon: ShieldCheck }]
       : []),
     ...(user.role === "ADMIN" || user.role === "PROFESSOR"
-      ? [{ to: "/professor", label: "Painel Docente", icon: Stethoscope }]
+      ? [
+          { to: "/professor", label: "Painel Docente", icon: Stethoscope },
+          { to: "/avaliar", label: "Aplicar Prova", icon: Smartphone },
+        ]
       : []),
     ...(user.role === "STUDENT" || user.role === "ADMIN"
       ? [{ to: "/estudante", label: "Portal do Estudante", icon: GraduationCap }]

@@ -2,6 +2,8 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider, getHomeRouteForRole, useAuth } from "./contexts/AuthContext";
 import { AdminDashboardPage } from "./pages/AdminDashboardPage";
+import { EvaluatorSelectPage } from "./pages/EvaluatorSelectPage";
+import { EvaluatorStationPage } from "./pages/EvaluatorStationPage";
 import { ExamWizardPage } from "./pages/ExamWizardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProfessorDashboardPage } from "./pages/ProfessorDashboardPage";
@@ -45,6 +47,22 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={["ADMIN", "PROFESSOR"]}>
                 <ExamWizardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/avaliar"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN", "PROFESSOR"]}>
+                <EvaluatorSelectPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/avaliar/:examId/estacao/:stationId"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN", "PROFESSOR"]}>
+                <EvaluatorStationPage />
               </ProtectedRoute>
             }
           />

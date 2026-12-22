@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Calendar, ClipboardList, Plus, Stethoscope, Trash2, Users } from "lucide-react";
+import { Calendar, ClipboardList, Plus, Smartphone, Stethoscope, Trash2, Users } from "lucide-react";
 import { ApiError, examsApi } from "../api/client";
 import { AppLayout } from "../components/AppLayout";
 import type { ExamShift, ExamStatus, ExamSummary } from "../types/osce";
@@ -75,14 +75,24 @@ export function ProfessorDashboardPage() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate("/professor/osce/novo")}
-            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800"
-          >
-            <Plus className="h-4 w-4" />
-            Nova Avaliação (OSCE)
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => navigate("/avaliar")}
+              className="inline-flex items-center gap-2 rounded-xl border border-teal-700 bg-white px-4 py-2.5 text-sm font-semibold text-teal-800 shadow-sm transition hover:bg-teal-50"
+            >
+              <Smartphone className="h-4 w-4" />
+              Aplicar Prova (Celular)
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/professor/osce/novo")}
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800"
+            >
+              <Plus className="h-4 w-4" />
+              Nova Avaliação (OSCE)
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
