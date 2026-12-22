@@ -90,6 +90,7 @@ class ExamSummary(BaseModel):
     updated_at: datetime
     staff_count: int = 0
     students_count: int = 0
+    stations_count: int = 0
 
 
 class ExamDetail(ExamSummary):

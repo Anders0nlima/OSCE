@@ -14,6 +14,7 @@ from app.models.exam import (
     StaffRole,
     StudentExamStatus,
 )
+from app.models.station import ChecklistBlock, Station
 from app.models.user import User, UserRole
 from app.schemas.exam import (
     ExamCreatePayload,
@@ -25,6 +26,7 @@ from app.schemas.exam import (
     ExamSummary,
     ExamUpdatePayload,
 )
+from app.schemas.station import ExamReadinessResponse, ReadinessIssue
 from app.schemas.user import UserImportResult
 from app.services.user_import import process_user_import
 
@@ -50,6 +52,7 @@ def _to_summary(exam: Exam) -> ExamSummary:
         updated_at=exam.updated_at,
         staff_count=len(exam.staff_members),
         students_count=len(exam.enrolled_students),
+        stations_count=len(exam.stations),
     )
 
 
@@ -82,6 +85,9 @@ async def _load_exam_for_user(
         .options(
             selectinload(Exam.staff_members).selectinload(ExamStaff.user),
             selectinload(Exam.enrolled_students).selectinload(ExamStudent.user),
+            selectinload(Exam.stations)
+            .selectinload(Station.checklist_blocks)
+            .selectinload(ChecklistBlock.items),
         )
         .execution_options(populate_existing=True)
     )
@@ -128,6 +134,7 @@ async def list_exams(
         .options(
             selectinload(Exam.staff_members),
             selectinload(Exam.enrolled_students),
+            selectinload(Exam.stations),
         )
         .order_by(Exam.created_at.desc())
     )
@@ -319,6 +326,116 @@ async def remove_exam_staff(
     return _to_detail(reloaded)
 
 
+def _evaluate_exam_readiness(exam: Exam) -> ExamReadinessResponse:
+    issues: list[ReadinessIssue] = []
+
+    if len(exam.enrolled_students) == 0:
+        issues.append(
+            ReadinessIssue(
+                step="students",
+                message="Nenhum estudante vinculado à turma (Etapa 3).",
+            )
+        )
+
+    if len(exam.stations) == 0:
+        issues.append(
+            ReadinessIssue(
+                step="stations",
+                message="Nenhuma estação cadastrada na avaliação (Etapa 4).",
+            )
+        )
+    else:
+        assigned_stations = {
+            s.assigned_station_number
+            for s in exam.staff_members
+            if s.assigned_station_number is not None
+        }
+        for st in sorted(exam.stations, key=lambda x: x.station_number):
+            item_count = sum(len(blk.items) for blk in st.checklist_blocks)
+            if item_count == 0:
+                issues.append(
+                    ReadinessIssue(
+                        step="stations",
+                        message=f"Estação {st.station_number} ({st.title}) está sem checklist preenchido (Etapa 4).",
+                    )
+                )
+            if st.station_number not in assigned_stations:
+                issues.append(
+                    ReadinessIssue(
+                        step="staff",
+                        message=f"Estação {st.station_number} ({st.title}) está sem avaliador alocado na Etapa 2.",
+                    )
+                )
+
+    return ExamReadinessResponse(
+        exam_id=exam.id,
+        is_ready=len(issues) == 0,
+        stations_count=len(exam.stations),
+        students_count=len(exam.enrolled_students),
+        staff_count=len(exam.staff_members),
+        issues=issues,
+    )
+
+
+@router.get("/{exam_id}/readiness", response_model=ExamReadinessResponse)
+async def check_exam_readiness(
+    exam_id: int,
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PROFESSOR)),
+    db: AsyncSession = Depends(get_db),
+) -> ExamReadinessResponse:
+    """Verifica todas as pre-condicoes obrigatorias antes de abrir o OSCE."""
+    exam = await _load_exam_for_user(exam_id, current_user, db, require_edit=False)
+    return _evaluate_exam_readiness(exam)
+
+
+@router.post("/{exam_id}/open", response_model=ExamDetail)
+async def open_exam(
+    exam_id: int,
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PROFESSOR)),
+    db: AsyncSession = Depends(get_db),
+) -> ExamDetail:
+    """Trava de seguranca: abre a prova para aplicacao somente se estiver 100% pronta."""
+    exam = await _load_exam_for_user(exam_id, current_user, db, require_edit=True)
+    if exam.status != ExamStatus.DRAFT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"A prova já está no status {exam.status.value}.",
+        )
+
+    readiness = _evaluate_exam_readiness(exam)
+    if not readiness.is_ready:
+        summary = "; ".join(issue.message for issue in readiness.issues)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Não é possível abrir a prova: {summary}",
+        )
+
+    exam.status = ExamStatus.OPEN
+    await db.commit()
+    reloaded = await _load_exam_for_user(exam_id, current_user, db)
+    return _to_detail(reloaded)
+
+
+@router.post("/{exam_id}/back-to-draft", response_model=ExamDetail)
+async def reopen_exam_as_draft(
+    exam_id: int,
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PROFESSOR)),
+    db: AsyncSession = Depends(get_db),
+) -> ExamDetail:
+    """Retorna uma prova aberta para rascunho (permitido enquanto nao houver avaliacoes)."""
+    exam = await _load_exam_for_user(exam_id, current_user, db, require_edit=True)
+    if exam.status != ExamStatus.OPEN:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Somente provas abertas podem retornar para rascunho.",
+        )
+
+    exam.status = ExamStatus.DRAFT
+    await db.commit()
+    reloaded = await _load_exam_for_user(exam_id, current_user, db)
+    return _to_detail(reloaded)
+
+
 @router.post("/{exam_id}/students", response_model=ExamDetail)
 async def enroll_existing_students(
     exam_id: int,
@@ -428,6 +545,116 @@ async def remove_exam_student(
         )
 
     await db.delete(target)
+    await db.commit()
+    reloaded = await _load_exam_for_user(exam_id, current_user, db)
+    return _to_detail(reloaded)
+
+
+def _evaluate_exam_readiness(exam: Exam) -> ExamReadinessResponse:
+    issues: list[ReadinessIssue] = []
+
+    if len(exam.enrolled_students) == 0:
+        issues.append(
+            ReadinessIssue(
+                step="students",
+                message="Nenhum estudante vinculado à turma (Etapa 3).",
+            )
+        )
+
+    if len(exam.stations) == 0:
+        issues.append(
+            ReadinessIssue(
+                step="stations",
+                message="Nenhuma estação cadastrada na avaliação (Etapa 4).",
+            )
+        )
+    else:
+        assigned_stations = {
+            s.assigned_station_number
+            for s in exam.staff_members
+            if s.assigned_station_number is not None
+        }
+        for st in sorted(exam.stations, key=lambda x: x.station_number):
+            item_count = sum(len(blk.items) for blk in st.checklist_blocks)
+            if item_count == 0:
+                issues.append(
+                    ReadinessIssue(
+                        step="stations",
+                        message=f"Estação {st.station_number} ({st.title}) está sem checklist preenchido (Etapa 4).",
+                    )
+                )
+            if st.station_number not in assigned_stations:
+                issues.append(
+                    ReadinessIssue(
+                        step="staff",
+                        message=f"Estação {st.station_number} ({st.title}) está sem avaliador alocado na Etapa 2.",
+                    )
+                )
+
+    return ExamReadinessResponse(
+        exam_id=exam.id,
+        is_ready=len(issues) == 0,
+        stations_count=len(exam.stations),
+        students_count=len(exam.enrolled_students),
+        staff_count=len(exam.staff_members),
+        issues=issues,
+    )
+
+
+@router.get("/{exam_id}/readiness", response_model=ExamReadinessResponse)
+async def check_exam_readiness(
+    exam_id: int,
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PROFESSOR)),
+    db: AsyncSession = Depends(get_db),
+) -> ExamReadinessResponse:
+    """Verifica todas as pre-condicoes obrigatorias antes de abrir o OSCE."""
+    exam = await _load_exam_for_user(exam_id, current_user, db, require_edit=False)
+    return _evaluate_exam_readiness(exam)
+
+
+@router.post("/{exam_id}/open", response_model=ExamDetail)
+async def open_exam(
+    exam_id: int,
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PROFESSOR)),
+    db: AsyncSession = Depends(get_db),
+) -> ExamDetail:
+    """Trava de seguranca: abre a prova para aplicacao somente se estiver 100% pronta."""
+    exam = await _load_exam_for_user(exam_id, current_user, db, require_edit=True)
+    if exam.status != ExamStatus.DRAFT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"A prova já está no status {exam.status.value}.",
+        )
+
+    readiness = _evaluate_exam_readiness(exam)
+    if not readiness.is_ready:
+        summary = "; ".join(issue.message for issue in readiness.issues)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Não é possível abrir a prova: {summary}",
+        )
+
+    exam.status = ExamStatus.OPEN
+    await db.commit()
+    reloaded = await _load_exam_for_user(exam_id, current_user, db)
+    return _to_detail(reloaded)
+
+
+@router.post("/{exam_id}/back-to-draft", response_model=ExamDetail)
+async def reopen_exam_as_draft(
+    exam_id: int,
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PROFESSOR)),
+    db: AsyncSession = Depends(get_db),
+) -> ExamDetail:
+    """Retorna uma prova aberta para rascunho (permitido enquanto nao houver avaliacoes)."""
+    exam = await _load_exam_for_user(exam_id, current_user, db, require_edit=True)
+    if exam.status != ExamStatus.OPEN:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Somente provas abertas podem retornar para rascunho.",
+        )
+
+    exam.status = ExamStatus.DRAFT
     await db.commit()
     reloaded = await _load_exam_for_user(exam_id, current_user, db)
     return _to_detail(reloaded)
