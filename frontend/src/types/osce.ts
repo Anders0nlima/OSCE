@@ -233,3 +233,73 @@ export interface ExamReadiness {
   staff_count: number;
   issues: ReadinessIssue[];
 }
+
+export interface EvaluatorStationBrief {
+  id: number;
+  station_number: number;
+  title: string;
+  scenario: string | null;
+  clinical_case: string | null;
+  max_score: number;
+  is_assigned_to_me: boolean;
+}
+
+export interface EvaluatorExamBrief {
+  id: number;
+  title: string;
+  academic_term: string;
+  discipline: string;
+  shift: ExamShift;
+  station_duration_minutes: number;
+  floor_at_zero: boolean;
+  status: ExamStatus;
+  assigned_station_number: number | null;
+  stations: EvaluatorStationBrief[];
+}
+
+export interface BundleStudentItem {
+  id: number;
+  name: string;
+  email: string;
+  registration_number: string | null;
+}
+
+export interface BundleEvaluatedRecord {
+  student_id: number;
+  evaluator_id: number;
+  evaluator_name: string;
+  final_score: number;
+  evaluated_at: string;
+  client_uuid: string;
+}
+
+export interface StationOfflineBundle {
+  exam: EvaluatorExamBrief;
+  station: Station;
+  students: BundleStudentItem[];
+  already_evaluated: BundleEvaluatedRecord[];
+}
+
+export interface EvaluationSyncItemPayload {
+  client_uuid: string;
+  exam_id: number;
+  station_id: number;
+  student_id: number;
+  answers: Record<string, string>;
+  student_feedback?: string | null;
+  internal_note?: string | null;
+  evaluated_at: string;
+}
+
+export interface EvaluationSyncResultItem {
+  client_uuid: string;
+  status: "synced" | "already_synced" | "conflict" | "error";
+  evaluation_id: number | null;
+  final_score: number | null;
+  eliminated: boolean | null;
+  detail: string | null;
+}
+
+export interface EvaluationSyncBatchResponse {
+  results: EvaluationSyncResultItem[];
+}

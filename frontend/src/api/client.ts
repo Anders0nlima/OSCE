@@ -1,6 +1,9 @@
 import type { RequestCodeResponse, TokenResponse, User, UserRole } from "../types/auth";
 import type {
   ChecklistBlockInput,
+  EvaluationSyncBatchResponse,
+  EvaluationSyncItemPayload,
+  EvaluatorExamBrief,
   ExamCreatePayload,
   ExamDetail,
   ExamReadiness,
@@ -11,6 +14,7 @@ import type {
   Station,
   StationAttachment,
   StationCreatePayload,
+  StationOfflineBundle,
   StationUpdatePayload,
   UserCreatePayload,
   UserImportResult,
@@ -321,4 +325,19 @@ export const stationsApi = {
     }
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
+};
+
+export const evaluatorApi = {
+  listOpenExams: () => apiFetch<EvaluatorExamBrief[]>("/evaluator/exams"),
+
+  getStationBundle: (examId: number, stationId: number) =>
+    apiFetch<StationOfflineBundle>(
+      `/evaluator/exams/${examId}/stations/${stationId}/bundle`
+    ),
+
+  syncBatch: (items: EvaluationSyncItemPayload[]) =>
+    apiFetch<EvaluationSyncBatchResponse>("/evaluations/sync", {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    }),
 };
