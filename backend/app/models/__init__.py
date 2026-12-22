@@ -9,10 +9,20 @@ from app.models.exam import (
     StaffRole,
     StudentExamStatus,
 )
+from app.models.station import (
+    ChecklistBlock,
+    ChecklistItem,
+    ChecklistItemType,
+    Station,
+    StationAttachment,
+)
 from app.models.user import User, UserRole
 
 __all__ = [
     "AuthCode",
+    "ChecklistBlock",
+    "ChecklistItem",
+    "ChecklistItemType",
     "Exam",
     "ExamShift",
     "ExamStaff",
@@ -20,6 +30,8 @@ __all__ = [
     "ExamStudent",
     "GradingRule",
     "StaffRole",
+    "Station",
+    "StationAttachment",
     "StudentExamStatus",
     "User",
     "UserRole",

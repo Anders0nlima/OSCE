@@ -93,6 +93,12 @@ class Exam(Base):
     enrolled_students = relationship(
         "ExamStudent", back_populates="exam", cascade="all, delete-orphan"
     )
+    stations = relationship(
+        "Station",
+        back_populates="exam",
+        cascade="all, delete-orphan",
+        order_by="Station.station_number",
+    )
 
 
 class ExamStaff(Base):

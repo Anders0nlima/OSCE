@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     ADMIN_SEED_EMAIL: str = "admin@famed.ufpa.br"
     ADMIN_SEED_NAME: str = "Administrador FAMED"
 
+    UPLOAD_DIR: str = "uploads"
+    MAX_ATTACHMENT_SIZE_MB: int = 15
+
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     @property
