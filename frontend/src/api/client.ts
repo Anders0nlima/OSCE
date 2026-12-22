@@ -1,4 +1,16 @@
-import type { RequestCodeResponse, TokenResponse, User } from "../types/auth";
+import type { RequestCodeResponse, TokenResponse, User, UserRole } from "../types/auth";
+import type {
+  ExamCreatePayload,
+  ExamDetail,
+  ExamShift,
+  ExamStaffPayload,
+  ExamSummary,
+  ExamUpdatePayload,
+  UserCreatePayload,
+  UserImportResult,
+  UserListResponse,
+  UserUpdatePayload,
+} from "../types/osce";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api/v1";
 const ACCESS_TOKEN_KEY = "osce_access_token";
@@ -75,11 +87,11 @@ async function tryRefreshToken(): Promise<string | null> {
   return data.access_token;
 }
 
-export async function apiFetch<T>(
+async function rawFetchWithAuth(
   path: string,
   options: RequestInit = {},
   requiresAuth = true
-): Promise<T> {
+): Promise<Response> {
   const headers = new Headers(options.headers || {});
   if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
@@ -107,6 +119,18 @@ export async function apiFetch<T>(
     throw new ApiError(res.status, message);
   }
 
+  return res;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {},
+  requiresAuth = true
+): Promise<T> {
+  const res = await rawFetchWithAuth(path, options, requiresAuth);
+  if (res.status === 204) {
+    return undefined as T;
+  }
   return (await res.json()) as T;
 }
 
@@ -127,6 +151,98 @@ export const authApi = {
 
   me: () => apiFetch<User>("/auth/me", { method: "GET" }, true),
 
-  checkAccess: (endpoint: "/access/admin-check" | "/access/professor-check" | "/access/student-check") =>
-    apiFetch<{ status: string; role: string; user: string }>(endpoint, { method: "GET" }, true),
+  checkAccess: (
+    endpoint: "/access/admin-check" | "/access/professor-check" | "/access/student-check"
+  ) => apiFetch<{ status: string; role: string; user: string }>(endpoint, { method: "GET" }, true),
+};
+
+export const usersApi = {
+  list: (params?: { search?: string; role?: UserRole | ""; activeOnly?: boolean; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.role) qs.set("role", params.role);
+    if (params?.activeOnly) qs.set("active_only", "true");
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const query = qs.toString();
+    return apiFetch<UserListResponse>(`/users${query ? `?${query}` : ""}`);
+  },
+
+  create: (payload: UserCreatePayload) =>
+    apiFetch<User>("/users", { method: "POST", body: JSON.stringify(payload) }),
+
+  update: (userId: number, payload: UserUpdatePayload) =>
+    apiFetch<User>(`/users/${userId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+
+  importBatch: (file: File, defaultRole: UserRole, dryRun: boolean) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const qs = new URLSearchParams({
+      default_role: defaultRole,
+      dry_run: String(dryRun),
+    });
+    return apiFetch<UserImportResult>(`/users/import?${qs.toString()}`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  downloadTemplate: async () => {
+    const res = await rawFetchWithAuth("/users/import-template", { method: "GET" }, true);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "modelo_importacao_osce.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+};
+
+export const examsApi = {
+  list: (params?: { academic_term?: string; shift?: ExamShift | "" }) => {
+    const qs = new URLSearchParams();
+    if (params?.academic_term) qs.set("academic_term", params.academic_term);
+    if (params?.shift) qs.set("shift", params.shift);
+    const query = qs.toString();
+    return apiFetch<ExamSummary[]>(`/exams${query ? `?${query}` : ""}`);
+  },
+
+  get: (examId: number) => apiFetch<ExamDetail>(`/exams/${examId}`),
+
+  create: (payload: ExamCreatePayload) =>
+    apiFetch<ExamDetail>("/exams", { method: "POST", body: JSON.stringify(payload) }),
+
+  update: (examId: number, payload: ExamUpdatePayload) =>
+    apiFetch<ExamDetail>(`/exams/${examId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+
+  remove: (examId: number) => apiFetch<void>(`/exams/${examId}`, { method: "DELETE" }),
+
+  upsertStaff: (examId: number, payload: ExamStaffPayload) =>
+    apiFetch<ExamDetail>(`/exams/${examId}/staff`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  removeStaff: (examId: number, userId: number) =>
+    apiFetch<ExamDetail>(`/exams/${examId}/staff/${userId}`, { method: "DELETE" }),
+
+  enrollStudents: (examId: number, userIds: number[]) =>
+    apiFetch<ExamDetail>(`/exams/${examId}/students`, {
+      method: "POST",
+      body: JSON.stringify({ user_ids: userIds }),
+    }),
+
+  importStudents: (examId: number, file: File, dryRun: boolean) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiFetch<UserImportResult>(`/exams/${examId}/students/import?dry_run=${dryRun}`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  removeStudent: (examId: number, userId: number) =>
+    apiFetch<ExamDetail>(`/exams/${examId}/students/${userId}`, { method: "DELETE" }),
 };

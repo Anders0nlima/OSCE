@@ -1,0 +1,119 @@
+import type { User, UserRole } from "./auth";
+
+export interface UserCreatePayload {
+  name: string;
+  email: string;
+  registration_number?: string | null;
+  role: UserRole;
+  is_active?: boolean;
+}
+
+export interface UserUpdatePayload {
+  name?: string;
+  registration_number?: string | null;
+  role?: UserRole;
+  is_active?: boolean;
+}
+
+export interface UserListResponse {
+  items: User[];
+  total: number;
+}
+
+export interface ImportIssue {
+  row_number: number;
+  name: string;
+  email: string;
+  registration_number: string;
+  severity: "error" | "warning";
+  message: string;
+}
+
+export interface UserImportResult {
+  dry_run: boolean;
+  total_rows: number;
+  valid_rows: number;
+  created_count: number;
+  reused_count: number;
+  updated_count: number;
+  enrolled_count: number;
+  error_count: number;
+  warning_count: number;
+  issues: ImportIssue[];
+  users: User[];
+}
+
+export type ExamStatus = "DRAFT" | "OPEN" | "CLOSED" | "PUBLISHED";
+export type ExamShift = "MANHA" | "TARDE" | "UNICO";
+export type GradingRule =
+  | "SIMPLE_AVERAGE"
+  | "WEIGHTED_AVERAGE"
+  | "SUM"
+  | "PROPORTIONAL_SCALE";
+export type StaffRole = "COORDINATOR" | "EDITOR" | "EVALUATOR";
+export type StudentExamStatus = "ENROLLED" | "ABSENT";
+
+export interface ExamCreatePayload {
+  title: string;
+  academic_term: string;
+  discipline: string;
+  semester?: string | null;
+  exam_date?: string | null;
+  shift: ExamShift;
+  station_duration_minutes: number;
+  grading_rule: GradingRule;
+  target_scale: number;
+  floor_at_zero: boolean;
+}
+
+export type ExamUpdatePayload = Partial<ExamCreatePayload>;
+
+export interface ExamStaffPayload {
+  user_id: number;
+  staff_role: StaffRole;
+  assigned_station_number?: number | null;
+}
+
+export interface ExamStaffPublic {
+  id: number;
+  exam_id: number;
+  user_id: number;
+  staff_role: StaffRole;
+  assigned_station_number: number | null;
+  created_at: string;
+  user: User;
+}
+
+export interface ExamStudentPublic {
+  id: number;
+  exam_id: number;
+  user_id: number;
+  status: StudentExamStatus;
+  created_at: string;
+  user: User;
+}
+
+export interface ExamSummary {
+  id: number;
+  title: string;
+  academic_term: string;
+  discipline: string;
+  semester: string | null;
+  exam_date: string | null;
+  shift: ExamShift;
+  station_duration_minutes: number;
+  grading_rule: GradingRule;
+  target_scale: number;
+  floor_at_zero: boolean;
+  status: ExamStatus;
+  created_by_id: number;
+  created_at: string;
+  updated_at: string;
+  staff_count: number;
+  students_count: number;
+}
+
+export interface ExamDetail extends ExamSummary {
+  staff_members: ExamStaffPublic[];
+  enrolled_students: ExamStudentPublic[];
+}
