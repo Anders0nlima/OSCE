@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.security import require_roles
+from app.models.evaluation import Evaluation
 from app.models.exam import (
     Exam,
     ExamShift,
@@ -430,6 +431,15 @@ async def reopen_exam_as_draft(
             detail="Somente provas abertas podem retornar para rascunho.",
         )
 
+    has_evals = (
+        await db.execute(select(Evaluation.id).where(Evaluation.exam_id == exam_id).limit(1))
+    ).scalar_one_or_none()
+    if has_evals is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é possível retornar para rascunho pois já existem avaliações registradas.",
+        )
+
     exam.status = ExamStatus.DRAFT
     await db.commit()
     reloaded = await _load_exam_for_user(exam_id, current_user, db)
@@ -652,6 +662,15 @@ async def reopen_exam_as_draft(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Somente provas abertas podem retornar para rascunho.",
+        )
+
+    has_evals = (
+        await db.execute(select(Evaluation.id).where(Evaluation.exam_id == exam_id).limit(1))
+    ).scalar_one_or_none()
+    if has_evals is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é possível retornar para rascunho pois já existem avaliações registradas.",
         )
 
     exam.status = ExamStatus.DRAFT
