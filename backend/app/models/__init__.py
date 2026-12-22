@@ -1,4 +1,5 @@
 from app.models.auth_code import AuthCode
+from app.models.evaluation import Evaluation
 from app.models.exam import (
     Exam,
     ExamShift,
@@ -23,6 +24,7 @@ __all__ = [
     "ChecklistBlock",
     "ChecklistItem",
     "ChecklistItemType",
+    "Evaluation",
     "Exam",
     "ExamShift",
     "ExamStaff",
