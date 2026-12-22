@@ -1,0 +1,58 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ProtectedRoute } from "./components/ProtectedRoute";
+import { AuthProvider, getHomeRouteForRole, useAuth } from "./contexts/AuthContext";
+import { AdminDashboardPage } from "./pages/AdminDashboardPage";
+import { LoginPage } from "./pages/LoginPage";
+import { ProfessorDashboardPage } from "./pages/ProfessorDashboardPage";
+import { StudentDashboardPage } from "./pages/StudentDashboardPage";
+import { UnauthorizedPage } from "./pages/UnauthorizedPage";
+
+function HomeRedirect() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={getHomeRouteForRole(user.role)} replace />;
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/nao-autorizado" element={<UnauthorizedPage />} />
+
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/professor"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN", "PROFESSOR"]}>
+                <ProfessorDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/estudante"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN", "STUDENT"]}>
+                <StudentDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+export default App;
