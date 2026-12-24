@@ -7,6 +7,8 @@ from app.api.v1 import (
     evaluations,
     exams,
     health,
+    institutional,
+    station_bank,
     stations,
     student_portal,
     users,
@@ -19,6 +21,8 @@ api_router.include_router(access.router)
 api_router.include_router(users.router)
 api_router.include_router(exams.router)
 api_router.include_router(stations.router)
+api_router.include_router(station_bank.router)
 api_router.include_router(evaluations.router)
 api_router.include_router(conference.router)
 api_router.include_router(student_portal.router)
+api_router.include_router(institutional.router)
