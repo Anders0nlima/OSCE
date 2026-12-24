@@ -1,3 +1,4 @@
+from app.models.audit_log import AuditLog
 from app.models.auth_code import AuthCode
 from app.models.evaluation import Evaluation
 from app.models.exam import (
@@ -20,6 +21,7 @@ from app.models.station import (
 from app.models.user import User, UserRole
 
 __all__ = [
+    "AuditLog",
     "AuthCode",
     "ChecklistBlock",
     "ChecklistItem",
