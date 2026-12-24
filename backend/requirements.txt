@@ -8,7 +8,9 @@ pydantic[email]==2.10.3
 PyJWT==2.10.1
 aiosmtplib==3.0.2
 openpyxl==3.1.5
+pypdf==5.1.0
 python-multipart==0.0.20
+weasyprint==63.1
 pytest==8.3.4
 pytest-asyncio==0.24.0
 httpx==0.28.1

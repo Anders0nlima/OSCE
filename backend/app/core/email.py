@@ -54,3 +54,58 @@ async def send_otp_email(
         smtp_kwargs["password"] = cfg.SMTP_PASSWORD
 
     await aiosmtplib.send(message, **smtp_kwargs)
+
+
+async def send_results_published_email(
+    recipient_email: str,
+    recipient_name: str,
+    exam_title: str,
+    discipline: str,
+    academic_term: str,
+    settings: Settings | None = None,
+) -> None:
+    """Notifica o estudante quando os resultados e feedbacks do OSCE sao liberados."""
+    cfg = settings or get_settings()
+
+    message = EmailMessage()
+    message["From"] = f"{cfg.SMTP_FROM_NAME} <{cfg.SMTP_FROM_EMAIL}>"
+    message["To"] = recipient_email
+    message["Subject"] = f"Resultados liberados: {exam_title} ({discipline})"
+
+    plain_body = (
+        f"Olá, {recipient_name}.\n\n"
+        f"Os resultados e feedbacks formativos da avaliação {exam_title} "
+        f"({discipline} — {academic_term}) já estão disponíveis na Plataforma OSCE FAMED-UFPA.\n\n"
+        f"Acesse a plataforma usando seu e-mail institucional para consultar sua nota final, "
+        f"o espelho dos checklists e as observações dos avaliadores.\n"
+    )
+
+    html_body = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; color: #0f172a;">
+      <h2 style="margin: 0 0 8px; color: #0f766e;">Resultados Liberados — OSCE FAMED/UFPA</h2>
+      <p style="margin: 0 0 14px; color: #475569;">Olá, <strong>{recipient_name}</strong>.</p>
+      <p style="margin: 0 0 12px;">
+        Os resultados da avaliação <strong>{exam_title}</strong> ({discipline} — {academic_term})
+        acabam de ser publicados pela coordenação.
+      </p>
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 14px; color: #334155;">
+        Entre na plataforma com seu e-mail institucional para visualizar sua nota final, o desempenho
+        por estação, o espelho detalhado de cada checklist e as observações formativas.
+      </div>
+    </div>
+    """
+
+    message.set_content(plain_body)
+    message.add_alternative(html_body, subtype="html")
+
+    smtp_kwargs: dict = {
+        "hostname": cfg.SMTP_HOST,
+        "port": cfg.SMTP_PORT,
+        "use_tls": False,
+        "start_tls": cfg.SMTP_USE_TLS,
+    }
+    if cfg.SMTP_USER:
+        smtp_kwargs["username"] = cfg.SMTP_USER
+        smtp_kwargs["password"] = cfg.SMTP_PASSWORD
+
+    await aiosmtplib.send(message, **smtp_kwargs)
