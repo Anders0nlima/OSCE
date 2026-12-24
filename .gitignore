@@ -30,9 +30,11 @@ frontend/.vite/
 *.tsbuildinfo
 *.local
 
-# Banco de dados / uploads locais
+# Banco de dados / uploads / certificados / backups locais
 postgres_data/
 uploads/
+backups/
+nginx/certs/
 
 # Sistema Operacional / IDEs
 .DS_Store
