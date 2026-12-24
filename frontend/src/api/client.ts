@@ -1,9 +1,12 @@
 import type { RequestCodeResponse, TokenResponse, User, UserRole } from "../types/auth";
 import type {
+  AuditLogEntry,
   ChecklistBlockInput,
+  ChecklistOption,
   EvaluationSyncBatchResponse,
   EvaluationSyncItemPayload,
   EvaluatorExamBrief,
+  ExamConferenceResponse,
   ExamCreatePayload,
   ExamDetail,
   ExamReadiness,
@@ -11,11 +14,14 @@ import type {
   ExamStaffPayload,
   ExamSummary,
   ExamUpdatePayload,
+  ImpactedEvaluationItem,
+  RevisionActionResponse,
   Station,
   StationAttachment,
   StationCreatePayload,
   StationOfflineBundle,
   StationUpdatePayload,
+  StudentExamStatus,
   UserCreatePayload,
   UserImportResult,
   UserListResponse,
@@ -340,4 +346,98 @@ export const evaluatorApi = {
       method: "POST",
       body: JSON.stringify({ items }),
     }),
+};
+
+export const conferenceApi = {
+  getConference: (examId: number) =>
+    apiFetch<ExamConferenceResponse>(`/exams/${examId}/conference`),
+
+  closeExam: (examId: number) =>
+    apiFetch<ExamConferenceResponse>(`/exams/${examId}/close`, { method: "POST" }),
+
+  reopenApplication: (examId: number) =>
+    apiFetch<ExamConferenceResponse>(`/exams/${examId}/reopen-application`, { method: "POST" }),
+
+  updateAbsence: (examId: number, userId: number, status: StudentExamStatus, justification?: string) =>
+    apiFetch<ExamConferenceResponse>(`/exams/${examId}/students/${userId}/absence`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, justification }),
+    }),
+
+  annulItem: (
+    examId: number,
+    payload: {
+      station_id: number;
+      item_id: number;
+      mode: "REMOVE_FROM_TOTAL" | "GRANT_FULL_POINTS" | "RESTORE";
+      justification: string;
+    }
+  ) =>
+    apiFetch<RevisionActionResponse>(`/exams/${examId}/revisions/annul-item`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateItemScoring: (
+    examId: number,
+    payload: {
+      station_id: number;
+      item_id: number;
+      options: ChecklistOption[];
+      eliminatory_option_id?: string | null;
+      block_max_score?: number | null;
+      update_block_max_score?: boolean;
+      justification: string;
+    }
+  ) =>
+    apiFetch<RevisionActionResponse>(`/exams/${examId}/revisions/update-item`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  adjustEvaluation: (
+    examId: number,
+    evaluationId: number,
+    payload: {
+      current_answers: Record<string, string>;
+      student_feedback?: string | null;
+      internal_note?: string | null;
+      justification: string;
+    }
+  ) =>
+    apiFetch<RevisionActionResponse>(`/exams/${examId}/revisions/evaluations/${evaluationId}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listImpacted: (
+    examId: number,
+    stationId: number,
+    params?: { onlyWithNotes?: boolean; itemId?: number; optionId?: string }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.onlyWithNotes) qs.set("only_with_notes", "true");
+    if (params?.itemId !== undefined) qs.set("item_id", String(params.itemId));
+    if (params?.optionId) qs.set("option_id", params.optionId);
+    const query = qs.toString();
+    return apiFetch<ImpactedEvaluationItem[]>(
+      `/exams/${examId}/stations/${stationId}/impacted${query ? `?${query}` : ""}`
+    );
+  },
+
+  listAuditLogs: (examId: number) =>
+    apiFetch<AuditLogEntry[]>(`/exams/${examId}/audit-logs`),
+
+  downloadExcel: async (examId: number, disciplineSlug: string) => {
+    const res = await rawFetchWithAuth(`/exams/${examId}/export-excel`, { method: "GET" }, true);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `notas_osce_${disciplineSlug || examId}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 };

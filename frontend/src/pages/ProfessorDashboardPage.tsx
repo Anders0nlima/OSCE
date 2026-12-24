@@ -180,12 +180,22 @@ export function ProfessorDashboardPage() {
                   </div>
 
                   <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
-                    <Link
-                      to={`/professor/osce/${exam.id}`}
-                      className="rounded-lg bg-teal-50 px-3.5 py-1.5 text-xs font-semibold text-teal-800 transition hover:bg-teal-100"
-                    >
-                      Abrir Esteira
-                    </Link>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        to={`/professor/osce/${exam.id}`}
+                        className="rounded-lg bg-teal-50 px-3.5 py-1.5 text-xs font-semibold text-teal-800 transition hover:bg-teal-100"
+                      >
+                        Abrir Esteira
+                      </Link>
+                      {exam.status !== "DRAFT" && (
+                        <Link
+                          to={`/professor/osce/${exam.id}/conferencia`}
+                          className="rounded-lg bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-800 transition hover:bg-indigo-100"
+                        >
+                          Conferência / Notas
+                        </Link>
+                      )}
+                    </div>
 
                     {exam.status === "DRAFT" && (
                       <button

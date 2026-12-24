@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  FileSpreadsheet,
   GraduationCap,
   LockOpen,
   RotateCcw,
@@ -371,21 +372,34 @@ export function ExamWizardPage() {
                   <LockOpen className="h-3.5 w-3.5" />
                   {openingExam ? "Validando..." : "Abrir Prova"}
                 </button>
-              ) : exam.status === "OPEN" ? (
-                <div className="flex items-center gap-2">
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-                    Prova Aberta
+                    {exam.status === "OPEN"
+                      ? "Prova Aberta"
+                      : exam.status === "CLOSED"
+                        ? "Aplicação Encerrada"
+                        : "Publicada"}
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleBackToDraft}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  <Link
+                    to={`/professor/osce/${exam.id}/conferencia`}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Voltar p/ Rascunho
-                  </button>
+                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    Conferência &amp; Notas
+                  </Link>
+                  {exam.status === "OPEN" && (
+                    <button
+                      type="button"
+                      onClick={handleBackToDraft}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Voltar p/ Rascunho
+                    </button>
+                  )}
                 </div>
-              ) : null}
+              )}
             </div>
           )}
         </div>

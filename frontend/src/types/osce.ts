@@ -303,3 +303,98 @@ export interface EvaluationSyncResultItem {
 export interface EvaluationSyncBatchResponse {
   results: EvaluationSyncResultItem[];
 }
+
+export interface ConferenceStationInfo {
+  id: number;
+  station_number: number;
+  title: string;
+  max_score: number;
+  weight: number;
+  evaluated_count: number;
+}
+
+export interface ConferenceCell {
+  station_id: number;
+  evaluation_id: number | null;
+  cell_status: "EVALUATED" | "PENDING" | "ABSENT";
+  raw_score: number | null;
+  final_score: number | null;
+  eliminated: boolean;
+  evaluator_name: string | null;
+  evaluated_at: string | null;
+  raw_answers: Record<string, string>;
+  current_answers: Record<string, string>;
+  student_feedback: string | null;
+  internal_note: string | null;
+}
+
+export interface ConferenceStudentRow {
+  student_id: number;
+  name: string;
+  email: string;
+  registration_number: string | null;
+  student_status: StudentExamStatus;
+  cells: ConferenceCell[];
+  total_score: number;
+  final_grade: number;
+}
+
+export interface ConferenceSummary {
+  total_students: number;
+  absent_students: number;
+  total_cells: number;
+  evaluated_cells: number;
+  pending_cells: number;
+  average_final_grade: number;
+}
+
+export interface ExamConferenceResponse {
+  exam_id: number;
+  title: string;
+  academic_term: string;
+  discipline: string;
+  shift: ExamShift;
+  status: ExamStatus;
+  grading_rule: GradingRule;
+  target_scale: number;
+  floor_at_zero: boolean;
+  stations: ConferenceStationInfo[];
+  rows: ConferenceStudentRow[];
+  summary: ConferenceSummary;
+}
+
+export interface RevisionActionResponse {
+  message: string;
+  affected_evaluations: number;
+}
+
+export interface ImpactedEvaluationItem {
+  evaluation_id: number;
+  student_id: number;
+  student_name: string;
+  registration_number: string | null;
+  raw_score: number;
+  final_score: number;
+  eliminated: boolean;
+  raw_answers: Record<string, string>;
+  current_answers: Record<string, string>;
+  student_feedback: string | null;
+  internal_note: string | null;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  exam_id: number;
+  station_id: number | null;
+  evaluation_id: number | null;
+  actor_user_id: number;
+  actor_name: string;
+  actor_email: string;
+  action: string;
+  target_label: string;
+  justification: string;
+  previous_value: Record<string, unknown>;
+  new_value: Record<string, unknown>;
+  affected_count: number;
+  created_at: string;
+}

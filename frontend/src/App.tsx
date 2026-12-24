@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider, getHomeRouteForRole, useAuth } from "./contexts/AuthContext";
 import { AdminDashboardPage } from "./pages/AdminDashboardPage";
+import { ConferencePage } from "./pages/ConferencePage";
 import { EvaluatorSelectPage } from "./pages/EvaluatorSelectPage";
 import { EvaluatorStationPage } from "./pages/EvaluatorStationPage";
 import { ExamWizardPage } from "./pages/ExamWizardPage";
@@ -47,6 +48,14 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={["ADMIN", "PROFESSOR"]}>
                 <ExamWizardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/professor/osce/:examId/conferencia"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN", "PROFESSOR"]}>
+                <ConferencePage />
               </ProtectedRoute>
             }
           />
