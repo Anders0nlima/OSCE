@@ -1,14 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.v1.exams import _load_exam_for_user
+from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.email import send_results_published_email
 from app.core.security import require_roles
 from app.models.audit_log import AuditLog
 from app.models.evaluation import Evaluation
 from app.models.exam import ExamStatus
+from app.models.station import ChecklistBlock, Station
 from app.models.user import User, UserRole
 from app.schemas.conference import (
     AdjustEvaluationPayload,
@@ -20,7 +24,13 @@ from app.schemas.conference import (
     StudentAbsencePayload,
     UpdateItemScoringPayload,
 )
+from app.schemas.student_portal import PublishExamResponse
 from app.services.excel_export import build_conference_excel
+from app.services.pdf_kit import (
+    PRINT_SECTIONS_ALL,
+    build_print_kit_pdf,
+    render_print_kit_html,
+)
 from app.services.revision import (
     apply_adjust_evaluation,
     apply_annul_item,
@@ -321,4 +331,185 @@ async def export_exam_excel(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/exams/{exam_id}/print-kit")
+async def generate_print_kit(
+    exam_id: int,
+    sections: str = Query(
+        default="all",
+        description="Lista separada por virgula: doors,desks,examiners,actors,materials,attachments,checklists ou all",
+    ),
+    large_font: bool = Query(default=False, description="Modo acessibilidade com fonte ampliada"),
+    output_format: str = Query(default="pdf", alias="format", pattern="^(pdf|html)$"),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PROFESSOR)),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Gera o Kit de Impressao do OSCE (PDF ou HTML) com suporte a acessibilidade."""
+    exam_access = await _load_exam_for_user(exam_id, current_user, db, require_edit=False)
+    stations = (
+        await db.execute(
+            select(Station)
+            .where(Station.exam_id == exam_id)
+            .options(
+                selectinload(Station.attachments),
+                selectinload(Station.checklist_blocks).selectinload(ChecklistBlock.items),
+            )
+            .order_by(Station.station_number.asc())
+        )
+    ).scalars().all()
+
+    if sections.strip().lower() == "all":
+        selected_sections = set(PRINT_SECTIONS_ALL)
+    else:
+        selected_sections = {
+            s.strip().lower()
+            for s in sections.split(",")
+            if s.strip().lower() in PRINT_SECTIONS_ALL
+        }
+        if not selected_sections:
+            selected_sections = set(PRINT_SECTIONS_ALL)
+
+    if output_format == "html":
+        html_str = render_print_kit_html(
+            exam=exam_access,
+            stations=list(stations),
+            sections=selected_sections,
+            large_font=large_font,
+        )
+        return HTMLResponse(content=html_str)
+
+    pdf_bytes = build_print_kit_pdf(
+        exam=exam_access,
+        stations=list(stations),
+        sections=selected_sections,
+        large_font=large_font,
+    )
+    safe_slug = "".join(c if c.isalnum() or c in "-_" else "_" for c in exam_access.discipline)
+    filename = f"kit_impressao_{safe_slug}_{exam_access.id}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+async def _notify_students_batch(
+    recipients: list[tuple[str, str]],
+    exam_title: str,
+    discipline: str,
+    academic_term: str,
+) -> None:
+    settings = get_settings()
+    for email, name in recipients:
+        try:
+            await send_results_published_email(
+                recipient_email=email,
+                recipient_name=name,
+                exam_title=exam_title,
+                discipline=discipline,
+                academic_term=academic_term,
+                settings=settings,
+            )
+        except Exception:
+            # Nao interrompe notificacoes restantes se um destinatario falhar
+            continue
+
+
+@router.post("/exams/{exam_id}/publish", response_model=PublishExamResponse)
+async def publish_exam_results(
+    exam_id: int,
+    background_tasks: BackgroundTasks,
+    notify_students: bool = Query(default=True),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PROFESSOR)),
+    db: AsyncSession = Depends(get_db),
+) -> PublishExamResponse:
+    """Libera oficialmente notas e espelhos aos estudantes e dispara e-mails de aviso."""
+    exam = await _load_exam_for_user(exam_id, current_user, db, require_edit=True)
+    if exam.status == ExamStatus.DRAFT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é possível liberar resultados de uma prova ainda em rascunho.",
+        )
+    if exam.status == ExamStatus.PUBLISHED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Os resultados deste OSCE já foram liberados.",
+        )
+
+    prev_status = exam.status.value
+    exam.status = ExamStatus.PUBLISHED
+
+    recipients = [
+        (st.user.email, st.user.name)
+        for st in exam.enrolled_students
+        if st.user.is_active and st.user.email
+    ]
+
+    db.add(
+        AuditLog(
+            exam_id=exam.id,
+            actor_user_id=current_user.id,
+            action="PUBLISH_RESULTS",
+            target_label=exam.title,
+            justification="Liberação oficial dos resultados e feedbacks para os estudantes.",
+            previous_value={"status": prev_status},
+            new_value={"status": ExamStatus.PUBLISHED.value},
+            affected_count=len(recipients),
+        )
+    )
+    await db.commit()
+
+    if notify_students and recipients:
+        background_tasks.add_task(
+            _notify_students_batch,
+            recipients,
+            exam.title,
+            exam.discipline,
+            exam.academic_term,
+        )
+
+    return PublishExamResponse(
+        exam_id=exam.id,
+        status=exam.status,
+        notified_count=len(recipients) if notify_students else 0,
+        message="Resultados liberados para os estudantes com sucesso.",
+    )
+
+
+@router.post("/exams/{exam_id}/unpublish", response_model=PublishExamResponse)
+async def unpublish_exam_results(
+    exam_id: int,
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PROFESSOR)),
+    db: AsyncSession = Depends(get_db),
+) -> PublishExamResponse:
+    """Oculta novamente os resultados (PUBLISHED -> CLOSED) caso necessario."""
+    exam = await _load_exam_for_user(exam_id, current_user, db, require_edit=True)
+    if exam.status != ExamStatus.PUBLISHED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Somente provas publicadas podem ter os resultados ocultados.",
+        )
+
+    exam.status = ExamStatus.CLOSED
+    db.add(
+        AuditLog(
+            exam_id=exam.id,
+            actor_user_id=current_user.id,
+            action="UNPUBLISH_RESULTS",
+            target_label=exam.title,
+            justification="Resultados temporariamente ocultados pela coordenação.",
+            previous_value={"status": ExamStatus.PUBLISHED.value},
+            new_value={"status": ExamStatus.CLOSED.value},
+            affected_count=0,
+        )
+    )
+    await db.commit()
+
+    return PublishExamResponse(
+        exam_id=exam.id,
+        status=exam.status,
+        notified_count=0,
+        message="Resultados ocultados novamente.",
     )

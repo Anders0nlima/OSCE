@@ -1,6 +1,16 @@
 from fastapi import APIRouter
 
-from app.api.v1 import access, auth, conference, evaluations, exams, health, stations, users
+from app.api.v1 import (
+    access,
+    auth,
+    conference,
+    evaluations,
+    exams,
+    health,
+    stations,
+    student_portal,
+    users,
+)
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -11,3 +21,4 @@ api_router.include_router(exams.router)
 api_router.include_router(stations.router)
 api_router.include_router(evaluations.router)
 api_router.include_router(conference.router)
+api_router.include_router(student_portal.router)
