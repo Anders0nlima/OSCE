@@ -15,10 +15,12 @@ import type {
   ExamSummary,
   ExamUpdatePayload,
   ImpactedEvaluationItem,
+  InstitutionalOverviewResponse,
   PublishExamResponse,
   RevisionActionResponse,
   Station,
   StationAttachment,
+  StationBankResponse,
   StationCreatePayload,
   StationOfflineBundle,
   StationUpdatePayload,
@@ -489,4 +491,83 @@ export const studentPortalApi = {
 
   getBulletin: (examId: number) =>
     apiFetch<StudentExamBulletin>(`/student/exams/${examId}`),
+};
+
+export const stationBankApi = {
+  list: (params?: {
+    search?: string;
+    major_area?: string;
+    system_name?: string;
+    scenario?: string;
+    discipline?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.major_area) qs.set("major_area", params.major_area);
+    if (params?.system_name) qs.set("system_name", params.system_name);
+    if (params?.scenario) qs.set("scenario", params.scenario);
+    if (params?.discipline) qs.set("discipline", params.discipline);
+    const query = qs.toString();
+    return apiFetch<StationBankResponse>(`/station-bank${query ? `?${query}` : ""}`);
+  },
+
+  cloneIntoExam: (examId: number, sourceStationId: number) =>
+    apiFetch<Station>(`/exams/${examId}/stations/clone-from/${sourceStationId}`, {
+      method: "POST",
+    }),
+
+  downloadTemplate: async () => {
+    const res = await rawFetchWithAuth("/station-bank/import-template", { method: "GET" }, true);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "modelo_estacao_osce.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  importExcelIntoExam: (examId: number, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiFetch<Station>(`/exams/${examId}/stations/import-excel`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+};
+
+export const institutionalApi = {
+  getOverview: (params?: { academic_term?: string; discipline?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.academic_term) qs.set("academic_term", params.academic_term);
+    if (params?.discipline) qs.set("discipline", params.discipline);
+    const query = qs.toString();
+    return apiFetch<InstitutionalOverviewResponse>(
+      `/institutional/overview${query ? `?${query}` : ""}`
+    );
+  },
+
+  downloadReportExcel: async (params?: { academic_term?: string; discipline?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.academic_term) qs.set("academic_term", params.academic_term);
+    if (params?.discipline) qs.set("discipline", params.discipline);
+    const query = qs.toString();
+    const res = await rawFetchWithAuth(
+      `/institutional/report-excel${query ? `?${query}` : ""}`,
+      { method: "GET" },
+      true
+    );
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "relatorio_institucional_nde_osce.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 };

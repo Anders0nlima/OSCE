@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Pencil, Plus, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { BarChart3, Pencil, Plus, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { ApiError, usersApi } from "../api/client";
 import { AppLayout } from "../components/AppLayout";
+import { InstitutionalReportsPanel } from "../components/InstitutionalReportsPanel";
 import { UserImportPanel } from "../components/UserImportPanel";
 import type { User, UserRole } from "../types/auth";
 
@@ -12,6 +13,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export function AdminDashboardPage() {
+  const [adminTab, setAdminTab] = useState<"users" | "reports">("users");
   const [users, setUsers] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
@@ -113,45 +115,81 @@ export function AdminDashboardPage() {
               Gestão Institucional — FAMED/UFPA
             </span>
             <h1 className="mt-2 text-2xl font-bold text-slate-900">
-              Usuários Autorizados ({total})
+              {adminTab === "users"
+                ? `Usuários Autorizados (${total})`
+                : "Relatórios Pedagógicos — Direção / NDE"}
             </h1>
             <p className="mt-0.5 text-sm text-slate-600">
-              Cadastre professores e turmas em lote sem duplicidade. Usuários com mesmo e-mail ou
-              matrícula são reaproveitados automaticamente.
+              {adminTab === "users"
+                ? "Cadastre professores e turmas em lote sem duplicidade. Usuários com mesmo e-mail ou matrícula são reaproveitados automaticamente."
+                : "Acompanhe médias, aproveitamento por grande área e competência e dificuldades recorrentes."}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setShowImport((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 transition hover:bg-teal-50"
-            >
-              <Users className="h-4 w-4" />
-              {showImport ? "Ocultar Importação" : "Importar em Lote (.xlsx/.csv)"}
-            </button>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800"
-            >
-              <UserPlus className="h-4 w-4" />
-              Novo Usuário
-            </button>
-          </div>
+          {adminTab === "users" && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowImport((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 transition hover:bg-teal-50"
+              >
+                <Users className="h-4 w-4" />
+                {showImport ? "Ocultar Importação" : "Importar em Lote (.xlsx/.csv)"}
+              </button>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800"
+              >
+                <UserPlus className="h-4 w-4" />
+                Novo Usuário
+              </button>
+            </div>
+          )}
         </div>
 
-        {showImport && (
-          <UserImportPanel
-            title="Importação em Lote de Professores e Estudantes"
-            subtitle="Envie uma planilha Excel ou CSV com as colunas Nome, Email, Matricula e (opcionalmente) Perfil."
-            allowDefaultRolePicker
-            onImport={(file, defaultRole, dryRun) =>
-              usersApi.importBatch(file, defaultRole, dryRun)
-            }
-            onSuccess={loadUsers}
-          />
-        )}
+        <div className="flex gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setAdminTab("users")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium ${
+              adminTab === "users"
+                ? "bg-teal-700 text-white"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            Usuários Autorizados
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdminTab("reports")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium ${
+              adminTab === "reports"
+                ? "bg-teal-700 text-white"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <BarChart3 className="h-4 w-4" />
+            Relatórios Direção / NDE
+          </button>
+        </div>
+
+        {adminTab === "reports" ? (
+          <InstitutionalReportsPanel />
+        ) : (
+          <>
+            {showImport && (
+              <UserImportPanel
+                title="Importação em Lote de Professores e Estudantes"
+                subtitle="Envie uma planilha Excel ou CSV com as colunas Nome, Email, Matricula e (opcionalmente) Perfil."
+                allowDefaultRolePicker
+                onImport={(file, defaultRole, dryRun) =>
+                  usersApi.importBatch(file, defaultRole, dryRun)
+                }
+                onSuccess={loadUsers}
+              />
+            )}
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -250,6 +288,8 @@ export function AdminDashboardPage() {
             </table>
           </div>
         </div>
+          </>
+        )}
       </div>
 
       {(showCreateModal || editingUser) && (

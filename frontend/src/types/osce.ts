@@ -462,3 +462,74 @@ export interface StudentStationBulletin {
 export interface StudentExamBulletin extends StudentExamSummary {
   stations: StudentStationBulletin[];
 }
+
+export interface StationBankItem {
+  station_id: number;
+  exam_id: number;
+  exam_title: string;
+  academic_term: string;
+  discipline: string;
+  station_number: number;
+  title: string;
+  major_area: string | null;
+  system_name: string | null;
+  competency: string | null;
+  scenario: string | null;
+  clinical_case: string | null;
+  max_score: number;
+  blocks_count: number;
+  items_count: number;
+  attachments_count: number;
+  created_at: string;
+}
+
+export interface StationBankResponse {
+  items: StationBankItem[];
+  major_areas: string[];
+  systems: string[];
+  scenarios: string[];
+  disciplines: string[];
+}
+
+export interface AreaPerformanceMetric {
+  label: string;
+  stations_count: intOrNumber;
+  evaluations_count: number;
+  average_percentage: number;
+}
+
+type intOrNumber = number;
+
+export interface DifficultItemMetric {
+  station_id: number;
+  station_title: string;
+  discipline: string;
+  academic_term: string;
+  prompt: string;
+  evaluations_count: number;
+  average_percentage: number;
+}
+
+export interface InstitutionalExamItem {
+  exam_id: number;
+  title: string;
+  academic_term: string;
+  discipline: string;
+  shift: string;
+  status: string;
+  stations_count: number;
+  students_count: number;
+  evaluated_students_count: number;
+  average_final_grade: number;
+}
+
+export interface InstitutionalOverviewResponse {
+  total_exams: number;
+  published_exams: number;
+  total_evaluations: number;
+  average_final_grade: number;
+  exams: InstitutionalExamItem[];
+  by_major_area: AreaPerformanceMetric[];
+  by_competency: AreaPerformanceMetric[];
+  difficult_items: DifficultItemMetric[];
+}

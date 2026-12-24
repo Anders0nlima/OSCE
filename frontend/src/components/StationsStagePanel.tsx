@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   CheckCircle2,
+  Copy,
+  Download,
   ExternalLink,
+  FileSpreadsheet,
   FileText,
   Paperclip,
   Plus,
   Save,
+  Search,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
-import { ApiError, stationsApi } from "../api/client";
-import type { Station, StationUpdatePayload } from "../types/osce";
+import { ApiError, stationBankApi, stationsApi } from "../api/client";
+import type { Station, StationBankResponse, StationUpdatePayload } from "../types/osce";
 import { StationChecklistBuilder } from "./StationChecklistBuilder";
 
 interface StationsStagePanelProps {
@@ -44,6 +49,17 @@ export function StationsStagePanel({
   const [attLabel, setAttLabel] = useState("");
   const [attFile, setAttFile] = useState<File | null>(null);
   const [uploadingAtt, setUploadingAtt] = useState(false);
+
+  // Banco de Estacoes (Clonagem) & Importacao Excel
+  const [showBankModal, setShowBankModal] = useState(false);
+  const [bankData, setBankData] = useState<StationBankResponse | null>(null);
+  const [bankSearch, setBankSearch] = useState("");
+  const [bankArea, setBankArea] = useState("");
+  const [cloningId, setCloningId] = useState<number | null>(null);
+
+  const [showExcelModal, setShowExcelModal] = useState(false);
+  const [excelFile, setExcelFile] = useState<File | null>(null);
+  const [importingExcel, setImportingExcel] = useState(false);
 
   const loadStations = useCallback(async () => {
     setLoading(true);
@@ -203,6 +219,64 @@ export function StationsStagePanel({
     }
   };
 
+  const loadStationBank = useCallback(async () => {
+    try {
+      const res = await stationBankApi.list({
+        search: bankSearch.trim() || undefined,
+        major_area: bankArea || undefined,
+      });
+      setBankData(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao consultar Banco de Estações.");
+    }
+  }, [bankSearch, bankArea]);
+
+  useEffect(() => {
+    if (!showBankModal) return;
+    const timer = window.setTimeout(loadStationBank, 200);
+    return () => window.clearTimeout(timer);
+  }, [showBankModal, loadStationBank]);
+
+  const handleCloneStation = async (sourceStationId: number) => {
+    setCloningId(sourceStationId);
+    setError(null);
+    try {
+      const cloned = await stationBankApi.cloneIntoExam(examId, sourceStationId);
+      const nextList = [...stations, cloned].sort(
+        (a, b) => a.station_number - b.station_number
+      );
+      setStations(nextList);
+      onStationsCountChange?.(nextList.length);
+      setSelectedId(cloned.id);
+      setShowBankModal(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao clonar estação.");
+    } finally {
+      setCloningId(null);
+    }
+  };
+
+  const handleImportStationExcel = async () => {
+    if (!excelFile) return;
+    setImportingExcel(true);
+    setError(null);
+    try {
+      const imported = await stationBankApi.importExcelIntoExam(examId, excelFile);
+      const nextList = [...stations, imported].sort(
+        (a, b) => a.station_number - b.station_number
+      );
+      setStations(nextList);
+      onStationsCountChange?.(nextList.length);
+      setSelectedId(imported.id);
+      setShowExcelModal(false);
+      setExcelFile(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao importar estação via Excel.");
+    } finally {
+      setImportingExcel(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {error && (
@@ -235,6 +309,25 @@ export function StationsStagePanel({
               Criar
             </button>
           </form>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setShowBankModal(true)}
+              className="inline-flex items-center justify-center gap-1 rounded-lg border border-teal-700 bg-teal-50/50 px-2 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Clonar do Banco
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowExcelModal(true)}
+              className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-teal-700" />
+              Importar Excel
+            </button>
+          </div>
 
           {loading ? (
             <p className="py-4 text-center text-xs text-slate-500">Carregando...</p>
@@ -677,6 +770,152 @@ export function StationsStagePanel({
           )}
         </div>
       </div>
+
+      {/* Modal: Clonar do Banco de Estacoes */}
+      {showBankModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">Banco de Estações</h3>
+                <p className="text-xs text-slate-500">
+                  Reutilize uma estação antiga (copiando checklist e anexos sem alterar a prova
+                  original).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBankModal(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mb-4 flex flex-wrap gap-2">
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={bankSearch}
+                  onChange={(e) => setBankSearch(e.target.value)}
+                  placeholder="Buscar por título, caso clínico ou disciplina..."
+                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none focus:border-teal-600"
+                />
+              </div>
+              <select
+                value={bankArea}
+                onChange={(e) => setBankArea(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
+              >
+                <option value="">Todas as Grandes Áreas</option>
+                {(bankData?.major_areas || []).map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2.5">
+              {!bankData ? (
+                <p className="py-6 text-center text-sm text-slate-500">Carregando banco...</p>
+              ) : bankData.items.length === 0 ? (
+                <p className="py-6 text-center text-sm text-slate-500">
+                  Nenhuma estação encontrada para este filtro.
+                </p>
+              ) : (
+                bankData.items.map((item) => (
+                  <div
+                    key={item.station_id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                  >
+                    <div className="min-w-[220px] flex-1">
+                      <p className="text-[11px] font-semibold uppercase text-teal-700">
+                        {item.discipline} ({item.academic_term})
+                        {item.major_area ? ` · ${item.major_area}` : ""}
+                        {item.scenario ? ` · ${item.scenario}` : ""}
+                      </p>
+                      <p className="text-sm font-bold text-slate-900">{item.title}</p>
+                      <p className="text-xs text-slate-500">
+                        {item.items_count} quesito(s) · Máx {item.max_score.toFixed(2)} pts ·{" "}
+                        {item.attachments_count} anexo(s)
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={cloningId === item.station_id}
+                      onClick={() => handleCloneStation(item.station_id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      {cloningId === item.station_id ? "Clonando..." : "Clonar Estação"}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Importar Estacao via Excel */}
+      {showExcelModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 className="text-base font-bold text-slate-900">
+                Importar Estação via Planilha Excel
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowExcelModal(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">
+              Baixe o modelo padronizado (com abas <strong>Estacao</strong> e{" "}
+              <strong>Checklist</strong>), preencha os campos e envie o arquivo `.xlsx`.
+            </p>
+            <button
+              type="button"
+              onClick={() => stationBankApi.downloadTemplate()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Baixar Modelo de Estação (.xlsx)
+            </button>
+            <input
+              type="file"
+              accept=".xlsx,.xlsm"
+              onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                setExcelFile(e.target.files?.[0] || null)
+              }
+              className="block w-full rounded-lg border border-slate-300 bg-slate-50 p-2 text-xs"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowExcelModal(false)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={!excelFile || importingExcel}
+                onClick={handleImportStationExcel}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {importingExcel ? "Importando..." : "Importar Estação"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
