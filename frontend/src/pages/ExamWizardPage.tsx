@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   GraduationCap,
   LockOpen,
+  Printer,
   RotateCcw,
   Save,
   Search,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { ApiError, examsApi, usersApi } from "../api/client";
 import { AppLayout } from "../components/AppLayout";
+import { PrintKitModal } from "../components/PrintKitModal";
 import { StationsStagePanel } from "../components/StationsStagePanel";
 import { UserImportPanel } from "../components/UserImportPanel";
 import type { User } from "../types/auth";
@@ -76,6 +78,7 @@ export function ExamWizardPage() {
 
   const [readiness, setReadiness] = useState<ExamReadiness | null>(null);
   const [openingExam, setOpeningExam] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
 
   const skipNextAutoSave = useRef(true);
 
@@ -361,6 +364,15 @@ export function ExamWizardPage() {
                 )}
                 {saveState === "idle" && "Rascunho sincronizado"}
               </span>
+
+              <button
+                type="button"
+                onClick={() => setShowPrintModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Printer className="h-3.5 w-3.5 text-teal-700" />
+                Kit de Impressão
+              </button>
 
               {exam.status === "DRAFT" ? (
                 <button
@@ -909,6 +921,15 @@ export function ExamWizardPage() {
           </>
         )}
       </div>
+
+      {showPrintModal && exam && (
+        <PrintKitModal
+          examId={exam.id}
+          examTitle={exam.title}
+          discipline={exam.discipline}
+          onClose={() => setShowPrintModal(false)}
+        />
+      )}
     </AppLayout>
   );
 }

@@ -5,18 +5,22 @@ import {
   CheckCircle2,
   ClipboardEdit,
   Download,
+  EyeOff,
   FileSpreadsheet,
   History,
   Lock,
   MessageSquareText,
+  Printer,
   RotateCcw,
   Search,
+  Send,
   UserCheck,
   UserX,
   X,
 } from "lucide-react";
 import { ApiError, conferenceApi, stationsApi } from "../api/client";
 import { AppLayout } from "../components/AppLayout";
+import { PrintKitModal } from "../components/PrintKitModal";
 import type {
   AuditLogEntry,
   ChecklistItem,
@@ -76,6 +80,12 @@ export function ConferencePage() {
   // Modal de alunos impactados com observacoes
   const [impactedList, setImpactedList] = useState<ImpactedEvaluationItem[] | null>(null);
   const [impactedTitle, setImpactedTitle] = useState("");
+
+  // Kit de impressao e liberacao de resultados
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showPublishModal, setShowPublishModal] = useState(false);
+  const [notifyByEmail, setNotifyByEmail] = useState(true);
+  const [publishing, setPublishing] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -262,6 +272,37 @@ export function ConferencePage() {
     }
   };
 
+  const handlePublishResults = async () => {
+    if (!conference) return;
+    setPublishing(true);
+    setError(null);
+    try {
+      const res = await conferenceApi.publishResults(conference.exam_id, notifyByEmail);
+      setShowPublishModal(false);
+      await loadAll();
+      showTempNotice(
+        `${res.message}${res.notified_count > 0 ? ` (${res.notified_count} e-mail(s) em envio)` : ""}`
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao liberar resultados.");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const handleUnpublishResults = async () => {
+    if (!conference) return;
+    if (!window.confirm("Ocultar novamente os resultados do Portal do Estudante?")) return;
+    setError(null);
+    try {
+      const res = await conferenceApi.unpublishResults(conference.exam_id);
+      await loadAll();
+      showTempNotice(res.message);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao ocultar resultados.");
+    }
+  };
+
   const revStation = stations.find((s) => s.id === revStationId) || null;
 
   return (
@@ -313,17 +354,45 @@ export function ConferencePage() {
               )}
               <button
                 type="button"
+                onClick={() => setShowPrintModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Printer className="h-3.5 w-3.5 text-teal-700" />
+                Kit PDF
+              </button>
+              <button
+                type="button"
                 onClick={() =>
                   conferenceApi.downloadExcel(
                     conference.exam_id,
                     conference.discipline.toLowerCase()
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-white px-3.5 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50"
               >
                 <Download className="h-3.5 w-3.5" />
                 Exportar Excel (.xlsx)
               </button>
+              {(conference.status === "OPEN" || conference.status === "CLOSED") && (
+                <button
+                  type="button"
+                  onClick={() => setShowPublishModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-800"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Liberar Resultados
+                </button>
+              )}
+              {conference.status === "PUBLISHED" && (
+                <button
+                  type="button"
+                  onClick={handleUnpublishResults}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <EyeOff className="h-3.5 w-3.5" />
+                  Ocultar Resultados
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1037,6 +1106,56 @@ export function ConferencePage() {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {showPrintModal && conference && (
+        <PrintKitModal
+          examId={conference.exam_id}
+          examTitle={conference.title}
+          discipline={conference.discipline}
+          onClose={() => setShowPrintModal(false)}
+        />
+      )}
+
+      {showPublishModal && conference && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+            <h3 className="text-lg font-bold text-slate-900">
+              Liberar Resultados aos Estudantes?
+            </h3>
+            <p className="text-sm text-slate-600">
+              Ao confirmar, todos os <strong>{conference.summary.total_students}</strong>{" "}
+              estudantes vinculados passarão a visualizar sua Nota Final, o espelho detalhado dos
+              checklists e as observações formativas (notas internas nunca são exibidas).
+            </p>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800">
+              <input
+                type="checkbox"
+                checked={notifyByEmail}
+                onChange={(e) => setNotifyByEmail(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-700"
+              />
+              Enviar notificação por e-mail institucional aos estudantes
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowPublishModal(false)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={handlePublishResults}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-60"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {publishing ? "Liberando..." : "Confirmar Liberação"}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -398,3 +398,67 @@ export interface AuditLogEntry {
   affected_count: number;
   created_at: string;
 }
+
+export interface PublishExamResponse {
+  exam_id: number;
+  status: ExamStatus;
+  notified_count: number;
+  message: string;
+}
+
+export interface StudentExamSummary {
+  exam_id: number;
+  title: string;
+  academic_term: string;
+  discipline: string;
+  semester: string | null;
+  exam_date: string | null;
+  shift: ExamShift;
+  grading_rule: GradingRule;
+  target_scale: number;
+  student_status: StudentExamStatus;
+  stations_count: number;
+  total_score: number;
+  final_grade: number;
+}
+
+export interface StudentMirrorItem {
+  item_id: number;
+  prompt: string;
+  description: string | null;
+  evaluated_by_actor: boolean;
+  is_annulled: boolean;
+  expected_label: string;
+  expected_points: number;
+  selected_option_id: string | null;
+  selected_label: string;
+  selected_points: number;
+  options: ChecklistOption[];
+}
+
+export interface StudentMirrorBlock {
+  block_id: number;
+  title: string;
+  max_score: number | null;
+  items: StudentMirrorItem[];
+}
+
+export interface StudentStationBulletin {
+  station_id: number;
+  station_number: number;
+  title: string;
+  major_area: string | null;
+  competency: string | null;
+  clinical_case: string | null;
+  max_score: number;
+  evaluated: boolean;
+  final_score: number;
+  eliminated: boolean;
+  evaluated_at: string | null;
+  student_feedback: string | null;
+  blocks: StudentMirrorBlock[];
+}
+
+export interface StudentExamBulletin extends StudentExamSummary {
+  stations: StudentStationBulletin[];
+}

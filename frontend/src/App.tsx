@@ -9,6 +9,7 @@ import { ExamWizardPage } from "./pages/ExamWizardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProfessorDashboardPage } from "./pages/ProfessorDashboardPage";
 import { StudentDashboardPage } from "./pages/StudentDashboardPage";
+import { StudentExamDetailPage } from "./pages/StudentExamDetailPage";
 import { UnauthorizedPage } from "./pages/UnauthorizedPage";
 
 function HomeRedirect() {
@@ -80,6 +81,14 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={["ADMIN", "STUDENT"]}>
                 <StudentDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/estudante/osce/:examId"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN", "STUDENT"]}>
+                <StudentExamDetailPage />
               </ProtectedRoute>
             }
           />

@@ -15,13 +15,16 @@ import type {
   ExamSummary,
   ExamUpdatePayload,
   ImpactedEvaluationItem,
+  PublishExamResponse,
   RevisionActionResponse,
   Station,
   StationAttachment,
   StationCreatePayload,
   StationOfflineBundle,
   StationUpdatePayload,
+  StudentExamBulletin,
   StudentExamStatus,
+  StudentExamSummary,
   UserCreatePayload,
   UserImportResult,
   UserListResponse,
@@ -440,4 +443,50 @@ export const conferenceApi = {
     a.remove();
     URL.revokeObjectURL(url);
   },
+
+  downloadPrintKit: async (
+    examId: number,
+    options: { sections: string[]; largeFont: boolean; format: "pdf" | "html" },
+    disciplineSlug: string
+  ) => {
+    const qs = new URLSearchParams({
+      sections: options.sections.length > 0 ? options.sections.join(",") : "all",
+      large_font: String(options.largeFont),
+      format: options.format,
+    });
+    const res = await rawFetchWithAuth(
+      `/exams/${examId}/print-kit?${qs.toString()}`,
+      { method: "GET" },
+      true
+    );
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    if (options.format === "html") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `kit_impressao_${disciplineSlug || examId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
+
+  publishResults: (examId: number, notifyStudents = true) =>
+    apiFetch<PublishExamResponse>(
+      `/exams/${examId}/publish?notify_students=${notifyStudents}`,
+      { method: "POST" }
+    ),
+
+  unpublishResults: (examId: number) =>
+    apiFetch<PublishExamResponse>(`/exams/${examId}/unpublish`, { method: "POST" }),
+};
+
+export const studentPortalApi = {
+  listExams: () => apiFetch<StudentExamSummary[]>("/student/exams"),
+
+  getBulletin: (examId: number) =>
+    apiFetch<StudentExamBulletin>(`/student/exams/${examId}`),
 };
